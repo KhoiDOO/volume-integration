@@ -1,0 +1,13 @@
+# Preset for Open3D SampleRedwoodRGBDImages (5 frames)
+dataset: "sample_redwood"
+data_root: "/Volumes/koidata/data/redwood"
+output_root: "./output"
+depth_max: 3.0
+depth_diff_max: 0.07
+voxel_size: 0.05
+tsdf_cubic_size: 3.0
+sdf_trunc: 0.04
+n_frames_per_fragment: 5
+n_keyframes_per_n_frame: 2
+icp_method: "color"
+global_registration: "ransac"

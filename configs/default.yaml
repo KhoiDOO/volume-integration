@@ -1,0 +1,54 @@
+# Default configuration for the unified Open3D reconstruction_system testbed
+
+# Dataset & I/O
+dataset: "bedroom"                  # bedroom | lounge | jack_jack | custom folder under data_root
+data_root: "/Volumes/koidata/data/redwood"
+output_root: "./output"
+path_dataset: ""                    # Optional explicit override to a scene folder or .bag file
+path_intrinsic: ""                  # Optional camera intrinsic JSON path (default: PrimeSenseDefault)
+depth_map_type: "redwood"
+max_frames: null                    # Optional int to slice the first N frames for fast smoke tests
+
+# Device & Execution
+device: "auto"                      # auto | CPU:0 | CUDA:0
+python_multi_threading: false       # Safer default on macOS spawn; enable on Linux/large runs
+debug_mode: false
+force: false                        # Bypass stage caches and recompute
+
+# Stage & Optimization Toggles
+frag_loop_closure: true
+frag_pose_opt: true
+global_reg: true
+global_pose_opt: true
+refine_reg: true
+refine_pose_opt: true
+slac: false
+color_opt: false
+use_color: true
+
+# Odometry, Registration & TSDF Hyperparameters
+n_frames_per_fragment: 100
+n_keyframes_per_n_frame: 5
+depth_min: 0.3
+depth_max: 3.0
+depth_scale: 1000.0
+depth_diff_max: 0.07
+voxel_size: 0.05
+preference_loop_closure_odometry: 0.1
+preference_loop_closure_registration: 5.0
+volume_type: "scalable"             # scalable | uniform
+tsdf_cubic_size: 3.0
+sdf_trunc: 0.04
+icp_method: "color"                 # color | point_to_plane | point_to_point | generalized
+global_registration: "ransac"       # ransac | fgr
+
+# SLAC & Color-Map Optimization Hyperparameters
+slac_max_iterations: 5
+slac_block_count: 40000
+slac_distance_threshold: 0.07
+slac_fitness_threshold: 0.3
+slac_regularizer_weight: 1.0
+slac_method: "slac"                 # slac | rigid
+color_opt_max_iter: 100
+color_opt_non_rigid: true
+color_opt_sample_rate: 10
