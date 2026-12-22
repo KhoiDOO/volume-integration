@@ -1,0 +1,91 @@
+# Single source of truth for volume-integration (minimal defaults: optional stages OFF).
+
+data:
+  dataset: "bedroom"            # bedroom | lounge | jack_jack | sample_redwood | redwood_livingroom1 | custom
+  path_dataset: ""              # Optional explicit scene folder or .bag override
+  path_intrinsic: ""            # Optional camera intrinsic JSON (empty -> PrimeSenseDefault)
+  depth_map_type: "redwood"
+  max_frames: null              # Optional int cap for quick tests
+
+paths:                          # Machine-specific (EXCLUDED from output <hash>)
+  data_root: "/Volumes/koidata/data/redwood"
+  cache_root: "/Volumes/koidata/data/redwood/_cache"
+  output_root: "./output"
+
+runtime:                        # Execution-only (EXCLUDED from output <hash>)
+  device: "auto"                # auto | CPU:0 | CUDA:0
+  python_multi_threading: false
+  debug_mode: false
+  force: false
+
+stages:                         # Minimal baseline: turn on components step by step
+  pose_opt: null                # Optional shortcut (true/false) -> expands to frag/global/refine_pose_opt
+  frag_loop_closure: false
+  frag_pose_opt: false
+  global_reg: false
+  global_pose_opt: false
+  refine_reg: false
+  refine_pose_opt: false
+  slac: false
+  color_opt: false
+
+odometry:
+  n_frames_per_fragment: 100
+  n_keyframes_per_n_frame: 5
+  depth_min: 0.3
+  depth_max: 3.0
+  depth_scale: 1000.0
+  depth_diff_max: 0.07
+  preference_loop_closure_odometry: 0.1
+  orb_nfeatures: 500
+  essential_prob: 0.999
+  essential_threshold: 1.0
+  ransac3d_max_iter: 1000
+  ransac3d_max_distance: 0.05
+  ransac3d_n_sample: 5
+  ransac3d_seed: 0
+
+registration:
+  voxel_size: 0.05
+  preference_loop_closure_registration: 5.0
+  icp_method: "color"           # color | point_to_plane | point_to_point | generalized
+  global_registration: "ransac" # ransac | fgr
+  correspondence_dist_mult: 1.4
+  normal_radius_mult: 2.0
+  normal_max_nn: 30
+  fpfh_radius_mult: 5.0
+  fpfh_max_nn: 100
+  ransac_n: 4
+  ransac_edge_length_threshold: 0.9
+  ransac_max_iterations: 1000000
+  ransac_confidence: 0.999
+  overlap_threshold: 0.3
+  init_icp_max_iter: 50
+  icp_relative_fitness: 1.0e-6
+  icp_relative_rmse: 1.0e-6
+  refine_scale_divisors: [1.0, 2.0, 4.0]
+  refine_max_iters: [50, 30, 14]
+
+posegraph:
+  edge_prune_threshold: 0.25
+
+tsdf:
+  volume_type: "scalable"       # scalable | uniform
+  tsdf_cubic_size: 3.0
+  sdf_trunc: 0.04
+  resolution: 512
+  use_color: true
+
+slac:
+  max_iterations: 5
+  block_count: 40000
+  block_resolution: 16
+  distance_threshold: 0.07
+  fitness_threshold: 0.3
+  regularizer_weight: 1.0
+  method: "slac"                # slac | rigid
+
+color_opt:
+  max_iter: 100
+  non_rigid: true
+  sample_rate: 10
