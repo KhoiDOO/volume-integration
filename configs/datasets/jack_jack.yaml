@@ -1,0 +1,16 @@
+_base_: ../base.yaml
+
+data:
+  dataset: "jack_jack"
+
+odometry:
+  depth_min: 0.1
+  depth_max: 0.85
+  depth_diff_max: 0.03
+
+registration:
+  voxel_size: 0.025
+
+tsdf:
+  tsdf_cubic_size: 0.75
+  sdf_trunc: 0.02
