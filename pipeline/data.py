@@ -1,11 +1,12 @@
 import json
 import os
 from os.path import abspath, basename, dirname, exists, isfile, join, splitext
-from typing import Dict, Tuple
+from typing import Tuple
 
 import open3d as o3d
+from omegaconf import DictConfig
 
-from pipeline.utils import get_rgbd_folders
+from pipeline.io_utils import get_rgbd_folders
 
 BUILTIN_DATASETS = {
     "bedroom": ("BedroomRGBDImages", o3d.data.BedroomRGBDImages),
@@ -40,17 +41,18 @@ def _find_existing_builtin(dataset_name: str, data_root: str) -> str:
         join(data_root, dataset_name),
     ]
     for path in candidates:
-        if exists(path):
-            if dataset_name == "jack_jack":
-                bag = join(path, "JackJackL515Bag.bag")
-                if isfile(bag):
-                    return bag
-            else:
-                try:
-                    get_rgbd_folders(path)
-                    return path
-                except FileNotFoundError:
-                    continue
+        if not exists(path):
+            continue
+        if dataset_name == "jack_jack":
+            bag = join(path, "JackJackL515Bag.bag")
+            if isfile(bag):
+                return bag
+        else:
+            try:
+                get_rgbd_folders(path)
+                return path
+            except FileNotFoundError:
+                continue
     return ""
 
 
@@ -63,28 +65,26 @@ def download_builtin_dataset(dataset_name: str, data_root: str) -> str:
     os.makedirs(data_root, exist_ok=True)
     _, cls = BUILTIN_DATASETS[dataset_name]
     ds = cls(data_root=data_root)
-    if dataset_name == "jack_jack":
-        return ds.path
-    return ds.extract_dir
+    return ds.path if dataset_name == "jack_jack" else ds.extract_dir
 
 
-def resolve_dataset(config: Dict, download: bool = False) -> Tuple[str, str]:
-    """Return (scene_name, path_dataset) without mutating existing datasets."""
-    explicit_path = config.get("path_dataset") or ""
+def resolve_dataset(cfg: DictConfig, download: bool = False) -> Tuple[str, str]:
+    """Return (scene_name, path_dataset) without mutating raw dataset directories."""
+    explicit_path = str(cfg.data.path_dataset or "")
     if explicit_path:
         resolved = abspath(os.path.expanduser(explicit_path))
         if not exists(resolved):
-            raise FileNotFoundError(f"Explicit path_dataset not found: {resolved}")
+            raise FileNotFoundError(f"Explicit data.path_dataset not found: {resolved}")
         if isfile(resolved) and resolved.endswith(".bag"):
             frames_dir, intr_path, depth_scale = _extract_bag_frames(resolved)
-            config["path_intrinsic"] = intr_path
-            config["depth_scale"] = depth_scale
+            cfg.data.path_intrinsic = intr_path
+            cfg.odometry.depth_scale = depth_scale
             return basename(frames_dir), frames_dir
         get_rgbd_folders(resolved)
         return basename(resolved), resolved
 
-    dataset_name = str(config["dataset"]).strip()
-    data_root = abspath(os.path.expanduser(str(config["data_root"])))
+    dataset_name = str(cfg.data.dataset).strip()
+    data_root = abspath(os.path.expanduser(str(cfg.paths.data_root)))
 
     if dataset_name in BUILTIN_DATASETS:
         existing = _find_existing_builtin(dataset_name, data_root)
@@ -100,13 +100,12 @@ def resolve_dataset(config: Dict, download: bool = False) -> Tuple[str, str]:
             )
         if dataset_path.endswith(".bag"):
             frames_dir, intr_path, depth_scale = _extract_bag_frames(dataset_path)
-            config["path_intrinsic"] = intr_path
-            config["depth_scale"] = depth_scale
+            cfg.data.path_intrinsic = intr_path
+            cfg.odometry.depth_scale = depth_scale
             return dataset_name, frames_dir
         get_rgbd_folders(dataset_path)
         return dataset_name, dataset_path
 
-    # Custom scene directory under data_root
     custom_path = join(data_root, dataset_name)
     if not exists(custom_path):
         raise FileNotFoundError(
