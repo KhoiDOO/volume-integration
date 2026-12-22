@@ -6,7 +6,7 @@ import os
 import sys
 
 from pipeline.data import BUILTIN_DATASETS, download_builtin_dataset
-from pipeline.utils import get_rgbd_file_lists
+from pipeline.io_utils import get_rgbd_file_lists
 
 
 def main() -> int:
@@ -29,9 +29,7 @@ def main() -> int:
     args = parser.parse_args()
 
     data_root = os.path.abspath(os.path.expanduser(args.data_root))
-    targets = (
-        list(BUILTIN_DATASETS.keys()) if args.dataset == "all" else [args.dataset]
-    )
+    targets = list(BUILTIN_DATASETS.keys()) if args.dataset == "all" else [args.dataset]
 
     for name in targets:
         print(f"Downloading '{name}' into {data_root} ...")
