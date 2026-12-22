@@ -1,0 +1,8 @@
+_base_: ../base.yaml
+
+data:
+  dataset: "sample_redwood"
+
+odometry:
+  n_frames_per_fragment: 5
+  n_keyframes_per_n_frame: 2
