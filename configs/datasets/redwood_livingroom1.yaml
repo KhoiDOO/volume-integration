@@ -1,0 +1,4 @@
+_base_: ../base.yaml
+
+data:
+  dataset: "redwood_livingroom1"
