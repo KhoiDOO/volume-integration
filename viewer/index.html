@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Volume Integration Viewer</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --border: #2a2f3a;
+    --text: #e6e9ef; --muted: #8b94a6; --accent: #5b9cf6;
+    --good: #3fb97a; --warn: #e2b93d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text); font-size: 13px;
+  }
+  header {
+    display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center;
+    padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .group { display: flex; align-items: center; gap: 6px; }
+  label { color: var(--muted); font-size: 12px; }
+  select, button, input[type="range"] {
+    background: #202530; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 8px; font-size: 12px;
+  }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.active { background: var(--accent); color: #0b1018; border-color: var(--accent); font-weight: 600; }
+  .segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .segmented button { border: 0; border-radius: 0; padding: 5px 10px; }
+  .frame-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 8px 16px; background: #13161c; border-bottom: 1px solid var(--border);
+  }
+  #frameSlider { flex: 1; min-width: 180px; accent-color: var(--accent); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  main { padding: 14px 16px; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+  .pane {
+    position: relative; background: #000; border: 1px solid var(--border);
+    border-radius: 8px; overflow: hidden; aspect-ratio: 4 / 3;
+  }
+  .pane img, .pane canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .mask-overlay { position: absolute; inset: 0; pointer-events: none; opacity: 0.55; }
+  .badge {
+    position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between;
+    pointer-events: none; gap: 8px;
+  }
+  .pill {
+    background: rgba(15, 17, 21, 0.82); border: 1px solid rgba(255,255,255,0.14);
+    backdrop-filter: blur(4px); padding: 4px 8px; border-radius: 6px; font-size: 12px;
+  }
+  .wipe-stage {
+    position: relative; max-width: 960px; margin: 0 auto; aspect-ratio: 4 / 3;
+    background: #000; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+    user-select: none; touch-action: none;
+  }
+  .wipe-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  .wipe-divider {
+    position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent);
+    box-shadow: 0 0 8px rgba(91,156,246,0.9); cursor: ew-resize; z-index: 4;
+  }
+  .wipe-handle {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 28px; height: 28px; border-radius: 50%; background: var(--accent);
+    color: #0b1018; font-weight: 700; display: grid; place-items: center; font-size: 12px;
+  }
+  .diff-stage {
+    position: relative; max-width: 960px; margin: 0 auto; aspect-ratio: 4 / 3;
+    background: #000; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+  }
+  .diff-stage canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .hidden { display: none !important; }
+  .table-wrap { margin-top: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; }
+  .table-note { padding: 8px 12px; color: var(--muted); border-bottom: 1px solid var(--border); font-size: 12px; display: flex; justify-content: space-between; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 7px 10px; text-align: right; border-bottom: 1px solid #222630; white-space: nowrap; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #1f2430; }
+  tr.sel-right { background: rgba(91, 156, 246, 0.14); }
+  tr.sel-left { box-shadow: inset 3px 0 0 var(--warn); }
+  .best { color: var(--good); font-weight: 700; }
+</style>
+</head>
+<body>
+<header>
+  <strong id="sceneTitle">Viewer</strong>
+  <div class="group"><label>Left</label><select id="leftSel"></select></div>
+  <button id="swapBtn" title="Swap Left and Right">⇄</button>
+  <div class="group"><label>Right</label><select id="rightSel"></select></div>
+  <div class="segmented">
+    <button data-mode="split" class="active">Split</button>
+    <button data-mode="wipe">Wipe</button>
+    <button data-mode="diff">Diff</button>
+  </div>
+  <div class="group hidden" id="gainGroup">
+    <label>Gain <span id="gainVal" class="mono">3x</span></label>
+    <input id="gainSlider" type="range" min="1" max="8" step="0.5" value="3" style="width:90px" />
+  </div>
+  <label class="group" style="cursor:pointer"><input id="maskChk" type="checkbox" /> Hole mask</label>
+</header>
+
+<div class="frame-bar">
+  <button id="prevBtn">◄</button>
+  <input id="frameSlider" type="range" min="0" max="0" value="0" />
+  <button id="nextBtn">►</button>
+  <span id="frameLabel" class="mono">-</span>
+  <div class="group">
+    <label>Sort</label>
+    <select id="sortSel">
+      <option value="index">Frame Index</option>
+      <option value="psnr_asc">Worst PSNR</option>
+      <option value="psnr_desc">Best PSNR</option>
+      <option value="ssim_asc">Worst SSIM</option>
+      <option value="ssim_desc">Best SSIM</option>
+    </select>
+  </div>
+</div>
+
+<main>
+  <div id="splitView" class="split">
+    <div class="pane">
+      <img id="splitLeftImg" alt="Left" />
+      <canvas id="splitLeftMask" class="mask-overlay hidden"></canvas>
+      <div class="badge"><span id="leftBadge" class="pill">-</span><span id="leftScore" class="pill mono">-</span></div>
+    </div>
+    <div class="pane">
+      <img id="splitRightImg" alt="Right" />
+      <canvas id="splitRightMask" class="mask-overlay hidden"></canvas>
+      <div class="badge"><span id="rightBadge" class="pill">-</span><span id="rightScore" class="pill mono">-</span></div>
+    </div>
+  </div>
+
+  <div id="wipeView" class="wipe-stage hidden">
+    <img id="wipeRightImg" alt="Right" />
+    <img id="wipeLeftImg" alt="Left" />
+    <div id="wipeDivider" class="wipe-divider" style="left:50%"><div class="wipe-handle">⋮</div></div>
+    <div class="badge"><span id="wipeLeftBadge" class="pill">-</span><span id="wipeRightBadge" class="pill">-</span></div>
+  </div>
+
+  <div id="diffView" class="diff-stage hidden">
+    <canvas id="diffCanvas"></canvas>
+    <div class="badge"><span id="diffLabel" class="pill">|Left − Right| Heatmap</span><span id="diffStat" class="pill mono">-</span></div>
+  </div>
+
+  <div class="table-wrap">
+    <div class="table-note">
+      <span>Click row → <strong>Right</strong> · Shift+Click row → <strong>Left</strong></span>
+      <span>Keys: ←/→ frame · 1/2/3 mode · M hole mask</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Run</th><th>Stages</th><th>ATE</th><th>ICP Fit</th><th>ICP RMSE</th>
+          <th>Chamfer</th><th>Hausdorff</th><th>PSNR</th><th>SSIM</th><th>Views</th>
+        </tr>
+      </thead>
+      <tbody id="summaryBody"></tbody>
+    </table>
+  </div>
+</main>
+
+<script>
+let manifest = null, runMap = {}, orderedFrames = [], framePos = 0, mode = "split", wipePct = 50;
+const $ = (id) => document.getElementById(id);
+const fmt = (v, d = 3, s = "") => (v === null || v === undefined || Number.isNaN(v)) ? "-" : `${Number(v).toFixed(d)}${s}`;
+const imgUrl = (src, kind, frame) => src === "GT" ? `/img/gt/${frame}` : `/img/run/${src}/${kind}/${frame}`;
+const labelOf = (src) => src === "GT" ? "GT RGB" : `${src} · ${runMap[src].label}`;
+
+function populateSelectors() {
+  for (const sel of [$("leftSel"), $("rightSel")]) {
+    sel.innerHTML = `<option value="GT">GT RGB</option>` +
+      manifest.runs.map(r => `<option value="${r.run_hash}">${r.run_hash} · ${r.label}</option>`).join("");
+  }
+  $("leftSel").value = "GT";
+  const pref = manifest.runs.find(r => r.run_hash === "6ace5fc31649") || manifest.runs[0];
+  $("rightSel").value = pref ? pref.run_hash : "GT";
+}
+
+function activeScoreRun() {
+  const r = $("rightSel").value, l = $("leftSel").value;
+  return r !== "GT" ? runMap[r] : (l !== "GT" ? runMap[l] : null);
+}
+
+function applySort() {
+  const curFrame = orderedFrames[framePos];
+  const sortKey = $("sortSel").value;
+  const src = activeScoreRun();
+  orderedFrames = [...manifest.frames];
+  if (sortKey !== "index" && src) {
+    const [metric, dir] = sortKey.split("_");
+    const pv = src.per_view[metric] || {};
+    orderedFrames.sort((a, b) => {
+      const va = pv[a] ?? (dir === "asc" ? Infinity : -Infinity);
+      const vb = pv[b] ?? (dir === "asc" ? Infinity : -Infinity);
+      return dir === "asc" ? va - vb : vb - va;
+    });
+  }
+  const slider = $("frameSlider");
+  slider.max = Math.max(0, orderedFrames.length - 1);
+  framePos = Math.max(0, orderedFrames.indexOf(curFrame));
+  slider.value = framePos;
+}
+
+function scoreText(src, frame) {
+  if (src === "GT") return "Reference";
+  const pv = runMap[src].per_view;
+  const p = pv.psnr[frame], s = pv.ssim[frame];
+  return `PSNR ${fmt(p, 2, " dB")} | SSIM ${fmt(s, 4)}`;
+}
+
+async function drawMask(canvas, src, frame, show) {
+  if (!show || src === "GT" || !runMap[src].has_masks) { canvas.classList.add("hidden"); return; }
+  const img = new Image();
+  img.src = imgUrl(src, "mask", frame);
+  await img.decode().catch(() => null);
+  if (!img.naturalWidth) { canvas.classList.add("hidden"); return; }
+  canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0);
+  const id = ctx.getImageData(0, 0, canvas.width, canvas.height), d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i] < 128) { d[i] = 255; d[i+1] = 40; d[i+2] = 160; d[i+3] = 210; }
+    else { d[i+3] = 0; }
+  }
+  ctx.putImageData(id, 0, 0);
+  canvas.classList.remove("hidden");
+}
+
+function heatColor(t) {
+  t = Math.max(0, Math.min(1, t));
+  if (t < 0.33) { const k = t / 0.33; return [Math.round(k * 120), 0, Math.round(k * 160)]; }
+  if (t < 0.66) { const k = (t - 0.33) / 0.33; return [Math.round(120 + k * 135), Math.round(k * 110), Math.round(160 - k * 160)]; }
+  const k = (t - 0.66) / 0.34; return [255, Math.round(110 + k * 145), Math.round(k * 120)];
+}
+
+async function renderDiff(left, right, frame) {
+  const load = async (url) => { const i = new Image(); i.src = url; await i.decode(); return i; };
+  try {
+    const [ia, ib] = await Promise.all([load(imgUrl(left, "color", frame)), load(imgUrl(right, "color", frame))]);
+    const w = ia.naturalWidth, h = ia.naturalHeight;
+    const c = $("diffCanvas"); c.width = w; c.height = h;
+    const off = document.createElement("canvas"); off.width = w; off.height = h;
+    const octx = off.getContext("2d");
+    octx.drawImage(ia, 0, 0, w, h); const da = octx.getImageData(0, 0, w, h).data;
+    octx.drawImage(ib, 0, 0, w, h); const db = octx.getImageData(0, 0, w, h).data;
+    const ctx = c.getContext("2d"), out = ctx.createImageData(w, h), od = out.data;
+    const gain = parseFloat($("gainSlider").value);
+    let sum = 0, n = w * h;
+    for (let i = 0; i < da.length; i += 4) {
+      const e = (Math.abs(da[i]-db[i]) + Math.abs(da[i+1]-db[i+1]) + Math.abs(da[i+2]-db[i+2])) / (3 * 255);
+      sum += e;
+      const [r, g, b] = heatColor(e * gain);
+      od[i] = r; od[i+1] = g; od[i+2] = b; od[i+3] = 255;
+    }
+    ctx.putImageData(out, 0, 0);
+    $("diffStat").textContent = `Mean |A−B|: ${(sum / n * 255).toFixed(2)} / 255`;
+  } catch { $("diffStat").textContent = "Load error"; }
+}
+
+function renderSummary() {
+  const bestMin = (k) => Math.min(...manifest.runs.map(r => r.metrics[k]).filter(v => v != null));
+  const bestMax = (k) => Math.max(...manifest.runs.map(r => r.metrics[k]).filter(v => v != null));
+  const bm = {
+    ate_rmse: bestMin("ate_rmse"), icp_rmse: bestMin("icp_rmse"),
+    chamfer_icp: bestMin("chamfer_icp"), hausdorff_icp: bestMin("hausdorff_icp"),
+    icp_fitness: bestMax("icp_fitness"), psnr: bestMax("psnr"), ssim: bestMax("ssim"),
+  };
+  const cls = (k, v) => (v != null && v === bm[k]) ? "best" : "";
+  const l = $("leftSel").value, ri = $("rightSel").value;
+  $("summaryBody").innerHTML = manifest.runs.map(r => {
+    const m = r.metrics;
+    const rc = `${r.run_hash === ri ? "sel-right" : ""} ${r.run_hash === l ? "sel-left" : ""}`;
+    return `<tr class="${rc}" data-hash="${r.run_hash}">
+      <td class="mono">${r.run_hash}</td><td>${r.label}</td>
+      <td class="mono ${cls("ate_rmse", m.ate_rmse)}">${fmt(m.ate_rmse, 4, "m")}</td>
+      <td class="mono ${cls("icp_fitness", m.icp_fitness)}">${fmt(m.icp_fitness, 4)}</td>
+      <td class="mono ${cls("icp_rmse", m.icp_rmse)}">${fmt(m.icp_rmse, 4, "m")}</td>
+      <td class="mono ${cls("chamfer_icp", m.chamfer_icp)}">${fmt(m.chamfer_icp, 4, "m")}</td>
+      <td class="mono ${cls("hausdorff_icp", m.hausdorff_icp)}">${fmt(m.hausdorff_icp, 4, "m")}</td>
+      <td class="mono ${cls("psnr", m.psnr)}">${fmt(m.psnr, 2, " dB")}</td>
+      <td class="mono ${cls("ssim", m.ssim)}">${fmt(m.ssim, 4)}</td>
+      <td class="mono">${r.num_views}</td></tr>`;
+  }).join("");
+  document.querySelectorAll("#summaryBody tr").forEach(tr => {
+    tr.addEventListener("click", (e) => {
+      const h = tr.dataset.hash;
+      if (e.shiftKey) $("leftSel").value = h; else $("rightSel").value = h;
+      applySort(); updateView();
+    });
+  });
+}
+
+function updateWipeClip() {
+  $("wipeDivider").style.left = `${wipePct}%`;
+  $("wipeLeftImg").style.clipPath = `inset(0 ${100 - wipePct}% 0 0)`;
+}
+
+function updateView() {
+  const frame = orderedFrames[framePos];
+  if (!frame) return;
+  const left = $("leftSel").value, right = $("rightSel").value;
+  $("frameLabel").textContent = `${frame} · ${framePos + 1}/${orderedFrames.length}`;
+  $("frameSlider").value = framePos;
+  $("leftBadge").textContent = labelOf(left);
+  $("rightBadge").textContent = labelOf(right);
+  $("leftScore").textContent = scoreText(left, frame);
+  $("rightScore").textContent = scoreText(right, frame);
+  $("wipeLeftBadge").textContent = `${labelOf(left)} (${scoreText(left, frame)})`;
+  $("wipeRightBadge").textContent = `${labelOf(right)} (${scoreText(right, frame)})`;
+
+  $("splitView").classList.toggle("hidden", mode !== "split");
+  $("wipeView").classList.toggle("hidden", mode !== "wipe");
+  $("diffView").classList.toggle("hidden", mode !== "diff");
+  $("gainGroup").classList.toggle("hidden", mode !== "diff");
+
+  if (mode === "split") {
+    $("splitLeftImg").src = imgUrl(left, "color", frame);
+    $("splitRightImg").src = imgUrl(right, "color", frame);
+    const showM = $("maskChk").checked;
+    drawMask($("splitLeftMask"), left, frame, showM);
+    drawMask($("splitRightMask"), right, frame, showM);
+  } else if (mode === "wipe") {
+    $("wipeLeftImg").src = imgUrl(left, "color", frame);
+    $("wipeRightImg").src = imgUrl(right, "color", frame);
+    updateWipeClip();
+  } else {
+    renderDiff(left, right, frame);
+  }
+  renderSummary();
+}
+
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll(".segmented button").forEach(b => b.classList.toggle("active", b.dataset.mode === m));
+  updateView();
+}
+
+(async function init() {
+  manifest = await (await fetch("/api/manifest")).json();
+  manifest.runs.forEach(r => runMap[r.run_hash] = r);
+  $("sceneTitle").textContent = `${manifest.scene} (${manifest.runs.length} runs)`;
+  populateSelectors();
+  orderedFrames = [...manifest.frames];
+  applySort();
+  updateView();
+
+  ["leftSel", "rightSel", "sortSel"].forEach(id => $(id).addEventListener("change", () => { applySort(); updateView(); }));
+  $("maskChk").addEventListener("change", updateView);
+  $("gainSlider").addEventListener("input", () => { $("gainVal").textContent = `${$("gainSlider").value}x`; if (mode === "diff") updateView(); });
+  $("swapBtn").addEventListener("click", () => { const t = $("leftSel").value; $("leftSel").value = $("rightSel").value; $("rightSel").value = t; applySort(); updateView(); });
+  $("frameSlider").addEventListener("input", (e) => { framePos = Number(e.target.value); updateView(); });
+  $("prevBtn").addEventListener("click", () => { if (framePos > 0) { framePos--; updateView(); } });
+  $("nextBtn").addEventListener("click", () => { if (framePos < orderedFrames.length - 1) { framePos++; updateView(); } });
+  document.querySelectorAll(".segmented button").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+
+  let dragging = false;
+  const stage = $("wipeView");
+  const move = (clientX) => {
+    const rect = stage.getBoundingClientRect();
+    wipePct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+    updateWipeClip();
+  };
+  $("wipeDivider").addEventListener("pointerdown", () => dragging = true);
+  window.addEventListener("pointerup", () => dragging = false);
+  window.addEventListener("pointermove", (e) => { if (dragging) move(e.clientX); });
+  stage.addEventListener("click", (e) => move(e.clientX));
+
+  window.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+    if (e.key === "ArrowLeft" && framePos > 0) { framePos--; updateView(); }
+    else if (e.key === "ArrowRight" && framePos < orderedFrames.length - 1) { framePos++; updateView(); }
+    else if (e.key === "1") setMode("split");
+    else if (e.key === "2") setMode("wipe");
+    else if (e.key === "3") setMode("diff");
+    else if (e.key.toLowerCase() === "m") { $("maskChk").checked = !$("maskChk").checked; updateView(); }
+  });
+})();
+</script>
+</body>
+</html>
